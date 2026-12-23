@@ -4,7 +4,6 @@
 /rd.yaml
 /std.yaml
 # downloaded assets
-/cri-dockerd-*
 /nerdctl-*
 /openresty-*
 /qemu-*
