@@ -22,8 +22,6 @@ ARCH_ALIAS_aarch64 = arm64
 ARCH_ALIAS = $(shell echo "$(ARCH_ALIAS_$(ARCH))")
 
 BINFMT_IMAGE=tonistiigi/binfmt:qemu-$(QEMU_VERSION)
-CRI_DOCKERD_ORG=Mirantis
-CRI_DOCKERD_VERSION=0.3.17
 NERDCTL_VERSION=2.2.2
 OPENRESTY_VERSION=0.0.7
 QEMU_VERSION=v9.2.2-52
@@ -44,7 +42,6 @@ mkimage: openresty-v$(OPENRESTY_VERSION)-$(ARCH).tar
 .PHONY: iso
 iso:
 	ALPINE_VERSION=$(ALPINE_VERSION) \
-	CRI_DOCKERD_VERSION=$(CRI_DOCKERD_VERSION) \
 	NERDCTL_VERSION=$(NERDCTL_VERSION) \
 	QEMU_VERSION=$(QEMU_VERSION) \
 	ARCH=$(ARCH) \
@@ -53,11 +50,6 @@ iso:
 	EDITION=$(EDITION) \
 	REPO_VERSION=$(REPO_VERSION) \
 	./build.sh
-
-iso: cri-dockerd-$(CRI_DOCKERD_VERSION)-$(ARCH)
-cri-dockerd-$(CRI_DOCKERD_VERSION)-$(ARCH):
-	curl -o $@ -Ls https://github.com/$(CRI_DOCKERD_ORG)/cri-dockerd/releases/download/v$(CRI_DOCKERD_VERSION)/cri-dockerd-$(CRI_DOCKERD_VERSION).$(ARCH_ALIAS).tgz
-	curl -o $@.LICENSE -Ls https://raw.githubusercontent.com/$(CRI_DOCKERD_ORG)/cri-dockerd/v$(CRI_DOCKERD_VERSION)/LICENSE
 
 iso: nerdctl-full-$(NERDCTL_VERSION)-$(ARCH)
 nerdctl-full-$(NERDCTL_VERSION)-$(ARCH):
