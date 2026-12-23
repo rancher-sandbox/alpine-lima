@@ -47,6 +47,53 @@ LIMA_CIDATA_GID=$(id -g "${LIMA_CIDATA_USER}")
 chown -R "${LIMA_CIDATA_UID}:${LIMA_CIDATA_GID}" "${LIMA_CIDATA_SSHDIR}"
 chmod 600 "${LIMA_CIDATA_SSHDIR}"/authorized_keys
 
+# PCI vendor and device ID of virtio-fs devices. The virtio spec numbers PCI
+# devices from 0x1040 up by device type, and a file system is type 26 (0x1a).
+VIRTIOFS_PCI_ID="0x1af4:0x105a"
+
+# Make all virtio-fs devices use MSI-X (1) or legacy INTx (0) interrupts
+set_virtiofs_msi() { # <0|1>
+    # A change to msi_bus only takes effect when a driver binds to the device,
+    # so unload the driver first and load it again afterwards. The driver can't
+    # be unloaded once a share is mounted.
+    rmmod virtiofs || return 0
+    for DEV in /sys/bus/pci/devices/*; do
+        if [ "$(cat "${DEV}/vendor"):$(cat "${DEV}/device")" = "${VIRTIOFS_PCI_ID}" ]; then
+            echo "$1" >"${DEV}/msi_bus"
+        fi
+    done
+    modprobe virtiofs
+}
+
+virtiofs_tags() {
+    cat /sys/fs/virtiofs/*/tag 2>/dev/null | sort
+}
+
+# Check whether virtio-fs devices should use legacy INTx interrupts. VZ guests on
+# Apple silicon should, unless the `env` section of lima.yaml sets
+# VIRTIOFS_LEGACY_INTERRUPTS to false. Lima writes that section to
+# etc_environment. Intel guests keep MSI-X, because VZ doesn't give their virtio
+# devices a legacy interrupt line.
+use_legacy_interrupts() {
+    [ "$(uname -m)" = "aarch64" ] || return 1
+    grep -qx "Apple Virtualization Generic Platform" /sys/class/dmi/id/product_name || return 1
+    ! grep -qx "VIRTIOFS_LEGACY_INTERRUPTS=false" "${LIMA_CIDATA_MNT}"/etc_environment
+}
+
+# When the guest uses MSI-X for a virtio-fs device, Apple's virtio-fs server can
+# stop answering for seconds to minutes under many parallel lookups. See
+# https://github.com/rancher-sandbox/rancher-desktop/issues/11506.
+VIRTIOFS_TAGS="$(virtiofs_tags)"
+if [ -n "${VIRTIOFS_TAGS}" ] && use_legacy_interrupts; then
+    set_virtiofs_msi 0
+    # If a device doesn't have a legacy interrupt line, the driver can't attach
+    # to it, and its tag is missing.
+    if [ "$(virtiofs_tags)" != "${VIRTIOFS_TAGS}" ]; then
+        echo "virtio-fs devices disappeared without MSI-X; moving them back to MSI-X"
+        set_virtiofs_msi 1
+    fi
+fi
+
 # Process mounts
 MOUNT_SCRIPT=/etc/lima-mounts
 echo "#!/bin/sh -eux" >"${MOUNT_SCRIPT}"
